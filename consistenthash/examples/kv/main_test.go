@@ -21,6 +21,7 @@ func TestShardedService(t *testing.T) {
 		t.Fatal(err)
 	}
 	owners := map[string]bool{}
+	placements := map[string]string{}
 	for i := 0; i < 60; i++ {
 		path := fmt.Sprintf("/kv/user-%d", i)
 		value := fmt.Sprintf("profile-%d", i)
@@ -31,6 +32,13 @@ func TestShardedService(t *testing.T) {
 		}
 		owner := put.Header().Get("X-Shard")
 		owners[owner] = true
+		placements[path] = owner
+	}
+	// Read after all writes to check that keys sharing a shard keep distinct values.
+	for i := 0; i < 60; i++ {
+		path := fmt.Sprintf("/kv/user-%d", i)
+		value := fmt.Sprintf("profile-%d", i)
+		owner := placements[path]
 		get := httptest.NewRecorder()
 		router.ServeHTTP(get, httptest.NewRequest(http.MethodGet, path, nil))
 		if get.Code != http.StatusOK || get.Body.String() != value || get.Header().Get("X-Shard") != owner {

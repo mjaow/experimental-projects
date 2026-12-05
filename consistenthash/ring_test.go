@@ -94,3 +94,42 @@ func TestNodeOrderDoesNotMatter(t *testing.T) {
 		}
 	}
 }
+
+func TestHashCollisions(t *testing.T) {
+	for _, order := range [][]string{
+		{"node-a", "node-b", "node-c"},
+		{"node-c", "node-b", "node-a"},
+	} {
+		t.Run(fmt.Sprint(order), func(t *testing.T) {
+			r := New(1)
+			for _, name := range order {
+				// Force existing points onto the next node's hash so Add sees collisions.
+				for i := range r.points {
+					r.points[i].hash = hashKey(name + "#0")
+				}
+				r.Add(name)
+			}
+			if len(r.points) != 3 {
+				t.Fatalf("got %d points, want all 3 colliding points retained", len(r.points))
+			}
+			for _, step := range []struct {
+				remove string
+				want   string
+			}{
+				{"", "node-a"},
+				{"node-b", "node-a"},
+				{"node-a", "node-c"},
+				{"node-c", ""},
+			} {
+				if step.remove != "" {
+					r.Remove(step.remove)
+				}
+				for _, key := range []string{"key-1", "key-2", order[len(order)-1] + "#0"} {
+					if got := r.Lookup(key); got != step.want {
+						t.Fatalf("after removing %q, Lookup(%q) = %q, want %q", step.remove, key, got, step.want)
+					}
+				}
+			}
+		})
+	}
+}

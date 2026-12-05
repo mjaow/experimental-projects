@@ -10,6 +10,16 @@ A small Go library and runnable examples for learning shard routing. No external
 
 Adding a physical node adds all its virtual points; only keys taken by that node move. Removing a node removes all its points; its keys move to the surviving successors. Virtual nodes are ring positions, **not copies of data**.
 
+## Hash collisions
+
+Different inputs can produce the same 64-bit hash. For `m` independently distributed ring points, the chance of at least one collision is approximately `1 - exp(-m*(m-1)/(2*2^64))`. At 10,000 points this is about `2.7e-12`: rare, but possible.
+
+When virtual nodes collide, the ring keeps all their points and sorts equal hashes by physical node name. The alphabetically first node owns that interval. Removing it promotes the next colliding node; removing a losing node leaves ownership unchanged. This makes the outcome independent of insertion order. A losing point has no interval while the winner remains, so a collision slightly reduces effective virtual-node coverage. A wider hash reduces the chance further; retrying with a salt requires a placement rule shared by all routers to preserve agreement.
+
+When two data keys collide, they route to the same shard. The storage layer must distinguish them using their original keys. The example's `map[string][]byte` does this, so one value does not overwrite the other merely because they share a routing hash.
+
+`TestHashCollisions` forces ring-point collisions instead of waiting for a rare SHA-256 collision, checks different insertion orders, and removes both losing and winning nodes. The service test writes all values before reading them back to verify that keys sharing a shard remain separate.
+
 ## Use the library
 
 ```go

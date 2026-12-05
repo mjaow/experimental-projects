@@ -28,9 +28,19 @@ func main() {
 		}
 	}
 	log.Printf("listening on %s", *listen)
+	// This learning server uses HTTP defaults. A service could configure http.Server
+	// timeouts and TLS, call Shutdown to drain requests, and cap bodies with
+	// http.MaxBytesReader. Authentication and per-shard latency/error metrics could
+	// be added as middleware around the router.
 	log.Fatal(http.ListenAndServe(*listen, handler))
 }
 
+// newRouter shows how a service uses the ring to forward each key to an HTTP shard.
+// Membership is fixed at startup; discovery, replication, and migration are omitted.
+// Live changes would need versioned membership shared by routers, copying affected
+// records, and catching up intervening writes before coordinating a routing switch.
+// Failover would also need distinct physical replicas and a read/write consistency
+// policy; selecting another server alone cannot recover data stored on a failed one.
 func newRouter(shards []string) (http.Handler, error) {
 	ring := consistenthash.New(100)
 	proxies := map[string]*httputil.ReverseProxy{}
@@ -56,6 +66,10 @@ func newRouter(shards []string) (http.Handler, error) {
 	return mux, nil
 }
 
+// newStore uses a mutex-protected map to keep attention on routing. Values disappear
+// on restart and memory is unbounded. For durability, use a storage engine with a
+// write-ahead log and crash recovery. Quotas could bound database storage; eviction
+// could bound a cache whose missing values can be reloaded from a source of truth.
 func newStore() http.Handler {
 	values := map[string][]byte{}
 	var mu sync.Mutex
